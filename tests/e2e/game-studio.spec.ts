@@ -113,12 +113,12 @@ test('three imported waves reach victory through real rifle hits and restart cle
             Number(node.getAttribute('data-kills'))>wave ||
             Number(node.getAttribute('data-shots'))>=firstShot+2,
           {wave,firstShot});
-        },{timeout:15_000}).toBe(true);
+        },{timeout:15_000,message:`Wave ${wave + 1}, burst ${attempt + 1}: wait for shots or a kill`}).toBe(true);
       } finally {
         await page.mouse.up();
       }
     }
-    await expect.poll(async()=>Number(await page.locator('#combat-telemetry').getAttribute('data-kills'))).toBeGreaterThan(wave);
+    await expect.poll(async()=>Number(await page.locator('#combat-telemetry').getAttribute('data-kills')),{message:`Wave ${wave + 1} must be cleared`}).toBeGreaterThan(wave);
   }
   await expect(page.getByRole('heading',{name:'MISSION COMPLETE',exact:true})).toBeVisible();
   await page.getByRole('button',{name:/もう一度出撃する/}).click();
