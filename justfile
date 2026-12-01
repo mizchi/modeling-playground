@@ -126,6 +126,7 @@ audio-generate: audio-bgm audio-battle audio-sfx
 moonbit-bridge-check:
     cd integration/moonbit && moon update
     cd integration/moonbit && pnpm install --frozen-lockfile --ignore-scripts
+    cd integration/moonbit && moon check --target js --deny-warn
     cd integration/moonbit && moon build --target js --release
     cd integration/moonbit && node smoke.mjs
 

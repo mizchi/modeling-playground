@@ -1,34 +1,39 @@
 // Standalone compatibility proof. The production host validates the entire v1
 // document before calling this renderer adapter; kagura is not a dependency.
+
 ///|
+#derive(FromJson)
 struct Solid {
   id : String
   center : Array[Double]
   size : Array[Double]
-} derive(FromJson)
+}
 
 ///|
+#derive(FromJson)
 struct Target {
   id : String
   position : Array[Double]
   yaw : Double
-} derive(FromJson)
+}
 
 ///|
+#derive(FromJson)
 struct Stage {
   spawn : Array[Double]
   solids : Array[Solid]
   targets : Array[Target]
-} derive(FromJson)
+}
 
 ///|
+#derive(FromJson)
 struct Scene {
-  version : Int
+  version : Int32
   units : String
   up : String
   forward : String
   stage : Stage
-} derive(FromJson)
+}
 
 ///|
 fn place(node : @three.Object3D, name : String, xyz : Array[Double]) -> Unit {
@@ -38,6 +43,7 @@ fn place(node : @three.Object3D, name : String, xyz : Array[Double]) -> Unit {
 }
 
 ///|
+#export_name("load_scene")
 pub fn load_scene(source : String) -> @three.Group {
   let doc : Scene = @json.from_json(@json.parse(source)) catch {
     e => abort(e.to_string())
