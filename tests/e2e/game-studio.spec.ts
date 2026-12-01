@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { defaultScene } from '../../game/studio/document.ts';
-import { useDragLook } from './game-input.ts';
+import { expectDragLookActive, useDragLook } from './game-input.ts';
 
 // Keep simulated frames responsive on software-rendered CI.
 test.use({deviceScaleFactor:process.env.CI ? 0.5 : 1});
@@ -76,16 +76,24 @@ test('action preview supports silent backwards seeking and damage editing',async
 
 test('three imported waves reach victory through real rifle hits and restart cleanly',async({page})=>{
   test.setTimeout(180_000);
-  const doc=defaultScene();doc.stage.solids=[];doc.action.damage=180;
+  const doc=defaultScene();doc.action.damage=180;
+  // Keep the playable lane narrow so opponents stay in view even when a
+  // software-rendered frame takes longer than the interval between inputs.
+  doc.stage.solids=[-3.2,3.2].map((x,index)=>({
+    id:`lane-wall-${index}`,kind:'wall',center:[x,3,-22],size:[.2,6,60],color:'#777777',
+  }));
   doc.stage.targets=[0,1,2].map(i=>({id:`T-${i}`,position:[0,0,-10],yaw:Math.PI}));
   doc.mission.waves=doc.stage.targets.map((t,i)=>({id:`w-${i}`,targets:[t.id]}));
   await page.goto('/scene-editor.html');
+  await expect(page.getByRole('region',{name:'シーンプレビュー'}))
+    .toHaveAttribute('data-ready','true',{timeout:45_000});
   await page.getByLabel('シーンJSONを読み込む').setInputFiles({name:'mission.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});
   await expect(page.getByRole('status')).toContainText('読み込みました');
   await page.getByRole('button',{name:'試遊',exact:true}).click();
   await expect(page.locator('.arena')).toHaveAttribute('data-ready','true',{timeout:30_000});
   await useDragLook(page,false);
   await page.getByRole('button',{name:/出撃する/}).click();
+  await expectDragLookActive(page);
   for(let wave=0;wave<3;wave++) {
     for(let attempt=0;attempt<8;attempt++) {
       // A burst can clear the next wave before its overlay marker is rendered.
