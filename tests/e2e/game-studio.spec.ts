@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { defaultScene } from '../../game/studio/document.ts';
-import { useDragLook } from './game-input.ts';
+import { expectDragLookActive, useDragLook } from './game-input.ts';
+
+// Keep simulated frames responsive on software-rendered CI.
+test.use({deviceScaleFactor:process.env.CI ? 0.5 : 1});
 
 test('scene editor: select, edit, undo, save, reload, play and return to unchanged document',async({page})=>{
   test.setTimeout(120_000);
@@ -31,7 +34,7 @@ test('scene editor: select, edit, undo, save, reload, play and return to unchang
 });
 
 test('import rejects invalid contracts; valid short mission times out, pauses and retries',async({page})=>{
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await page.goto('/scene-editor.html');
   const doc=defaultScene();doc.mission.timeLimit=10;
   const load=async(value:unknown)=>page.getByLabel('シーンJSONを読み込む').setInputFiles({name:'scene.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(value))});
@@ -49,7 +52,7 @@ test('import rejects invalid contracts; valid short mission times out, pauses an
   await page.waitForTimeout(250);
   expect(await page.locator('#mission-telemetry').getAttribute('data-elapsed')).toBe(elapsed);
   await page.getByRole('button',{name:/操作を再開/}).click();
-  await expect(page.getByRole('heading',{name:'UNIT LOST'})).toBeVisible({timeout:60_000});
+  await expect(page.getByRole('heading',{name:'UNIT LOST'})).toBeVisible({timeout:120_000});
   await expect(page.locator('.subtitle')).toContainText('制限時間');
   await page.getByRole('button',{name:/再出撃する/}).click();
   await expect(page.locator('#mission-telemetry')).toHaveAttribute('data-phase','playing');
@@ -72,29 +75,58 @@ test('action preview supports silent backwards seeking and damage editing',async
 });
 
 test('three imported waves reach victory through real rifle hits and restart cleanly',async({page})=>{
-  test.setTimeout(120_000);
-  const doc=defaultScene();doc.stage.solids=[];doc.action.damage=180;
+  test.setTimeout(180_000);
+  const doc=defaultScene();doc.action.damage=180;
+  // Keep the playable lane narrow so opponents stay in view even when a
+  // software-rendered frame takes longer than the interval between inputs.
+  doc.stage.solids=[-3.2,3.2].map((x,index)=>({
+    id:`lane-wall-${index}`,kind:'wall',center:[x,3,-22],size:[.2,6,60],color:'#777777',
+  }));
   doc.stage.targets=[0,1,2].map(i=>({id:`T-${i}`,position:[0,0,-10],yaw:Math.PI}));
   doc.mission.waves=doc.stage.targets.map((t,i)=>({id:`w-${i}`,targets:[t.id]}));
   await page.goto('/scene-editor.html');
+  await expect(page.getByRole('region',{name:'シーンプレビュー'}))
+    .toHaveAttribute('data-ready','true',{timeout:45_000});
   await page.getByLabel('シーンJSONを読み込む').setInputFiles({name:'mission.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});
   await expect(page.getByRole('status')).toContainText('読み込みました');
   await page.getByRole('button',{name:'試遊',exact:true}).click();
   await expect(page.locator('.arena')).toHaveAttribute('data-ready','true',{timeout:30_000});
   await useDragLook(page,false);
   await page.getByRole('button',{name:/出撃する/}).click();
+  await expectDragLookActive(page);
   for(let wave=0;wave<3;wave++) {
-    const marker=page.locator(`[data-target="T-${wave}"]`);
-    await expect(marker).toBeVisible({timeout:10_000});
     for(let attempt=0;attempt<8;attempt++) {
-      if(Number(await page.locator('#combat-telemetry').getAttribute('data-kills'))>wave)break;
-      const box=await marker.boundingBox();if(!box)continue;
-      const dx=box.x+box.width/2-640,dy=box.y+box.height/2-450;
+      // A burst can clear the next wave before its overlay marker is rendered.
+      const aim=await page.waitForFunction(wave=>{
+        const kills=Number(document.querySelector('#combat-telemetry')?.getAttribute('data-kills'));
+        if(kills>wave)return {cleared:true as const};
+        const marker=document.querySelector(`[data-target="T-${wave}"]`);
+        if(!marker)return null;
+        const {x,y,width,height}=marker.getBoundingClientRect();
+        if(width===0||height===0)return null;
+        return {cleared:false as const,x:x+width/2,y:y+height/2};
+      },wave,{timeout:10_000});
+      const target=await aim.jsonValue();
+      await aim.dispose();
+      if(!target||target.cleared)break;
+      const dx=target.x-640,dy=target.y-450;
       await page.mouse.move(640,450);await page.mouse.down({button:'right'});
       await page.mouse.move(640+dx*.6,450+dy,{steps:3});await page.mouse.up({button:'right'});
-      await page.mouse.down();await page.waitForTimeout(250);await page.mouse.up();
+      const telemetry=page.locator('#combat-telemetry');
+      const firstShot=Number(await telemetry.getAttribute('data-shots'));
+      await page.mouse.down();
+      try {
+        await expect.poll(async()=>{
+          return telemetry.evaluate((node,{wave,firstShot})=>
+            Number(node.getAttribute('data-kills'))>wave ||
+            Number(node.getAttribute('data-shots'))>=firstShot+2,
+          {wave,firstShot});
+        },{timeout:15_000,message:`Wave ${wave + 1}, burst ${attempt + 1}: wait for shots or a kill`}).toBe(true);
+      } finally {
+        await page.mouse.up();
+      }
     }
-    await expect.poll(async()=>Number(await page.locator('#combat-telemetry').getAttribute('data-kills'))).toBeGreaterThan(wave);
+    await expect.poll(async()=>Number(await page.locator('#combat-telemetry').getAttribute('data-kills')),{message:`Wave ${wave + 1} must be cleared`}).toBeGreaterThan(wave);
   }
   await expect(page.getByRole('heading',{name:'MISSION COMPLETE',exact:true})).toBeVisible();
   await page.getByRole('button',{name:/もう一度出撃する/}).click();

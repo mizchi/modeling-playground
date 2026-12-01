@@ -1,0 +1,30 @@
+name: MoonBit bridge
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'integration/moonbit/**'
+      - 'game/studio/**'
+      - '.github/workflows/moonbit.yml'
+  pull_request:
+    paths:
+      - 'integration/moonbit/**'
+      - 'game/studio/**'
+      - '.github/workflows/moonbit.yml'
+
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@d9184bf108216479bc5a137cc391f4d7b14c870b # v6.1.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b # v3
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - run: just moonbit-bridge-check
