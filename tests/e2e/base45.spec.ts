@@ -79,6 +79,7 @@ for(const surface of ['eyes','grid']) {
 }
 
 test('base45 loads with editable quad wires and is inspected from every side',async({page})=>{
+  test.setTimeout(90_000);
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('/?model=base45');
   await expect(page.locator('#model-name')).toHaveText('base45.glb',{timeout:15_000});

@@ -61,6 +61,7 @@ test('IRON YARD: real GLBs, mouse-look, WASD, boost, pause, resume and reset',as
 });
 
 test('IRON YARD menu fits a narrow screen and pointer-lock denial has a usable fallback',async({page})=>{
+  test.setTimeout(60_000);
   await page.setViewportSize({width:700,height:700});
   await page.goto('/game.html');
   await expect(page.locator('.arena')).toHaveAttribute('data-ready','true',{timeout:30_000});

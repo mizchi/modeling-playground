@@ -84,12 +84,21 @@ test('three imported waves reach victory through real rifle hits and restart cle
   await useDragLook(page,false);
   await page.getByRole('button',{name:/出撃する/}).click();
   for(let wave=0;wave<3;wave++) {
-    const marker=page.locator(`[data-target="T-${wave}"]`);
-    await expect(marker).toBeVisible({timeout:10_000});
     for(let attempt=0;attempt<8;attempt++) {
-      if(Number(await page.locator('#combat-telemetry').getAttribute('data-kills'))>wave)break;
-      const box=await marker.boundingBox();if(!box)continue;
-      const dx=box.x+box.width/2-640,dy=box.y+box.height/2-450;
+      // A burst can clear the next wave before its overlay marker is rendered.
+      const aim=await page.waitForFunction(wave=>{
+        const kills=Number(document.querySelector('#combat-telemetry')?.getAttribute('data-kills'));
+        if(kills>wave)return {cleared:true as const};
+        const marker=document.querySelector(`[data-target="T-${wave}"]`);
+        if(!marker)return null;
+        const {x,y,width,height}=marker.getBoundingClientRect();
+        if(width===0||height===0)return null;
+        return {cleared:false as const,x:x+width/2,y:y+height/2};
+      },wave,{timeout:10_000});
+      const target=await aim.jsonValue();
+      await aim.dispose();
+      if(!target||target.cleared)break;
+      const dx=target.x-640,dy=target.y-450;
       await page.mouse.move(640,450);await page.mouse.down({button:'right'});
       await page.mouse.move(640+dx*.6,450+dy,{steps:3});await page.mouse.up({button:'right'});
       await page.mouse.down();await page.waitForTimeout(250);await page.mouse.up();
